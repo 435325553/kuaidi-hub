@@ -1,0 +1,16 @@
+services:
+  kuaidi-hub:
+    build: .
+    image: kuaidi-hub:latest
+    container_name: kuaidi-hub
+    restart: unless-stopped
+    ports:
+      - "8099:8000"
+    environment:
+      KUAIDI_DATA_DIR: /app/data
+      KUAIDI_DATABASE_URL: sqlite:////app/data/kuaidi.db
+      KUAIDI_FRONTEND_DIST: /app/frontend/dist
+      KUAIDI_JWT_SECRET: ${KUAIDI_JWT_SECRET:?请先在 .env 中设置 KUAIDI_JWT_SECRET}
+      TZ: Asia/Shanghai
+    volumes:
+      - ./backend/data:/app/data
