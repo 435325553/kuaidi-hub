@@ -191,7 +191,7 @@ curl -s -X POST http://192.168.1.100:8099/api/packages/report \
 3. 免费额度 **100 次/天、每分钟 10 次**，个人可办
 
 查询源优先级：
-1. **YYB 微信通道**（需在环境变量配置 `KUAIDI_YYB_SERVER` 与 `KUAIDI_YYB_REFS`，留空即关闭）：通过 YYB 取 wx.login code → 快递100 小程序 `silenceAuth` → `p.kuaidi100.com/rss/weixin/query.do`，多个微信账号轮询，免费；加密单号（中通/顺丰）需收件人手机后 4 位（上报带 `receiver_phone` 或 `phone_tail` 自动带上）。YYB 不可用时自动回落下级。
+1. **YYB 微信通道**（需在环境变量配置 `KUAIDI_YYB_SERVER` 与 `KUAIDI_YYB_REFS`，留空即关闭）：走的是微信小程序「快递100」（appid `wx6885acbedba59c14`）的查询接口，通过 YYB 用指定微信号取 wx.login code → 快递100 小程序 `silenceAuth` → `p.kuaidi100.com/rss/weixin/query.do`，多个微信账号轮询，免费。**前提：YYB 中每个 ref 对应的微信号必须已注册/打开过「快递100」小程序**，否则 `silenceAuth` 失败；加密单号（中通/顺丰）需收件人手机后 4 位（上报带 `receiver_phone` 或 `phone_tail` 自动带上）。YYB 不可用时自动回落下级。最小可运行示例见 [`docs/查快递_最小示例.py`](查快递_最小示例.py)。
 2. 个人版 Key（`p.kuaidi100.com/skill/api/trackShipment`，`X-API-Key`）
 3. 开放平台 Key（`api.kuaidi100.com/stdio/*`）→ 免 Key 公开额度
 

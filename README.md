@@ -12,7 +12,7 @@
 - **上报 Key**：在网页「上报 Key」页生成 `kd_` 开头的 Key（库里只存 SHA-256，明文仅展示一次），供脚本通过请求头 `X-Api-Key` 免登录上报。
 - **统一上报接口** `POST /api/packages/report`：实物包裹与虚拟卡券同一套模板、一次上报；未发货可先占位（`source_app` + `order_no`），有单号后补报自动合并。
 - **多字段去重**：按 `公司|单号`、`?|单号`（无公司时查轨迹后识别公司再合并）、`PEND:app|order_no`（未发货占位）、`CARD:app|order_no`（卡券）联合判断，避免同一单重复入库。
-- **物流查询多通道**：YYB 微信小程序通道（可选）→ 快递100 个人版 Key → 快递100 开放平台 Key → 公开免 Key 接口，按顺序回落；同一单号 30 分钟内重复查询走本地缓存；已签收/拒签不重复查。
+- **物流查询多通道**：YYB 微信小程序通道（可选，走微信小程序「快递100」的查询接口，需对应微信号已注册/打开过该小程序）→ 快递100 个人版 Key → 快递100 开放平台 Key → 公开免 Key 接口，按顺序回落；同一单号 30 分钟内重复查询走本地缓存；已签收/拒签不重复查。最小示例见 [`docs/查快递_最小示例.py`](docs/查快递_最小示例.py)。
 - **状态口径统一**：待揽收 / 已揽收 / 运输中 / 待签收（派件中）/ 待取件 / 已签收 / 已拒签 / 清关中 / 退回中；卡券为待发货 / 已发放 / 已使用 / 已过期 / 已取消。不再出现笼统的「已完成」。
 - **列表筛选**：
   - 类型筛选：全部 / 实物包裹 / 虚拟卡券；
@@ -96,7 +96,7 @@ docker compose up -d --build     # 默认映射 8099:8000
 | `KUAIDI_AUTH_PASSWORD` | 非空则开启单密码登录（初始密码）；网页改密后以库内哈希为准 |
 | `KUAIDI100_KEY` / `KUAIDI100_USER_KEY` | 快递100 开放平台 / 个人版 API Key（可选） |
 | `KUAIDI_TRACK_TTL_MIN` | 同一单号重复查询缓存时间（默认 30 分钟） |
-| `KUAIDI_YYB_SERVER` / `KUAIDI_YYB_REFS` | YYB 微信查询通道地址与微信账号 ref 列表（留空 = 关闭） |
+| `KUAIDI_YYB_SERVER` / `KUAIDI_YYB_REFS` | YYB 微信查询通道地址与微信账号 ref 列表（留空 = 关闭）。每个 ref 对应一个已登录且**已注册/打开过微信小程序「快递100」**的微信号 |
 | `KUAIDI_DATA_DIR` / `KUAIDI_DATABASE_URL` | 数据目录与数据库连接串 |
 
 ## 上报接口
@@ -108,6 +108,21 @@ curl -s -X POST http://127.0.0.1:8000/api/packages/report \
   -H 'Content-Type: application/json' \
   -H 'X-Api-Key: kd_你的上报Key' \
   -d '{"source_app":"示例App","order_type":"实物快递","waybill":"YT1234567890123","item_name":"示例商品","order_no":"1001","order_status":"已发货"}'
+```
+
+## YYB 微信小程序查询通道（可选）
+
+该通道借用微信小程序「快递100」（`wx6885acbedba59c14`）的查询接口，不消耗快递100 开放平台额度：
+
+1. 准备一个 YYB 服务（提供 `/wxapp/getCode {ref, app_id}` 等接口），并在其中登录微信号；
+2. **对应的微信号必须已注册/打开过「快递100」小程序**（至少进入过一次，否则 `silenceAuth` 换 token 会失败）；
+3. 配置环境变量 `KUAIDI_YYB_SERVER=http://<YYB地址>`、`KUAIDI_YYB_REFS=<ref1>,<ref2>`（多个账号轮询），不配置则自动跳过该通道、回落到 Key / 公开接口。
+
+最小可运行示例（单号查询、手机后四位、按 ref 选微信号）见 [`docs/查快递_最小示例.py`](docs/查快递_最小示例.py)：
+
+```bash
+set YYB_SERVER=http://<YYB地址>
+python docs/查快递_最小示例.py 1234567890123 8170 1
 ```
 
 ## Android 客户端
