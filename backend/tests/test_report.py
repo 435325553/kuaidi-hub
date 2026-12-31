@@ -532,3 +532,18 @@ def test_pending_order_status_explicit_signed_kept(client, new_user):
     }
     pkg = client.post("/api/packages/report", json=base, headers=headers).json()["package"]
     assert pkg["status_text"] == "已签收" and pkg["group"] == "done"
+
+
+def test_placeholder_waybill_clears_fake_company(client, new_user):
+    """单号是占位 0000 时，App 带的顺丰速运等公司名是假的，不能展示。"""
+    headers, _, _ = new_user()
+    base = {
+        "source_app": "柴米油盐百科", "order_type": "实物快递", "order_no": "7001",
+        "item_name": "x", "order_status": "已完成", "waybill": "0000",
+        "company_name": "顺丰速运", "ship_time": "2026-12-31 10:00:00",
+        "receiver_address": "广东省深圳市南山区科技园1栋101",
+    }
+    pkg = client.post("/api/packages/report", json=base, headers=headers).json()["package"]
+    assert pkg["waybill"] == ""
+    assert pkg["company_name"] == "" and pkg["company_code"] == ""
+    assert pkg["status_text"] == "已发货"

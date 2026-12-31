@@ -36,11 +36,13 @@ def to_package_out(p) -> PackageOut:
         if p.state in (5, 10) and status_text:
             order_status = status_text
         group = state_group(p.state, p.pickup_code or "")
+    # 没有物流单号时不展示快递公司：公司名多为 App 瞎填/占位（如 0000 对应的“顺丰速运”），属假信息
+    show_company = is_card or bool((p.waybill or "").strip())
     return PackageOut(
         id=p.id,
         waybill=p.waybill,
-        company_code=p.company_code or "",
-        company_name=p.company_name or "",
+        company_code=(p.company_code or "") if show_company else "",
+        company_name=(p.company_name or "") if show_company else "",
         state=p.state,
         status_text=status_text,
         group=group,

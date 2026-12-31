@@ -278,7 +278,10 @@ def report_package(body: ReportIn, user: User = Depends(get_current_user), db: S
     ck = svc.norm_company_key("", company_name)
     # 占位/无效单号（如客户端把物流信息写成「0000」）不能当真实单号，也不阻断整条上报：
     # 清空后按「未发货」路径继续更新订单状态、发货时间等字段，避免已发货状态永远更新不进来
-    if wb and (len(wb) < 6 or re.fullmatch(r"0+", wb) or wb in {"无", "NONE", "NULL", "-", "—"}):
+    placeholder_wb = bool(
+        wb and (len(wb) < 6 or re.fullmatch(r"0+", wb) or wb in {"无", "NONE", "NULL", "-", "—"})
+    )
+    if placeholder_wb:
         wb = ""
     has_wb = bool(wb)
     if not has_wb:
@@ -406,6 +409,13 @@ def report_package(body: ReportIn, user: User = Depends(get_current_user), db: S
             pkg.company_code = ""
     if body.note.strip():
         pkg.note = body.note.strip()
+
+    # 单号是占位/无效值（如 0000）时，客户端带来的快递公司名也是瞎猜的，一并清掉，
+    # 否则会出现「无单号却显示顺丰速运」这种假信息
+    if placeholder_wb and not is_card:
+        pkg.company_name = ""
+        pkg.company_code = ""
+        pkg.delivery_method = pkg.delivery_method or "快递"
 
     if not is_card and not is_pending and pkg.waybill:
         # 去重键统一升级：有公司 -> 公司|单号；没公司 -> ?|单号（未发货占位、老记录都走这里）；撞键自动合并
