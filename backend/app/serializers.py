@@ -2,7 +2,7 @@
 from datetime import datetime, timezone
 
 from .schemas import PackageOut
-from .services.tracking import card_status, is_card_issued, normalize_status, state_group
+from .services.tracking import card_status, is_card_issued, no_waybill_status, normalize_status, state_group
 
 
 def to_package_out(p) -> PackageOut:
@@ -20,6 +20,13 @@ def to_package_out(p) -> PackageOut:
             group = "done"
         else:
             group = "moving"
+    elif not (p.waybill or "").strip():
+        # 没有物流单号：App 写的「已完成」只代表订单流程走完，不代表已签收。
+        # 按收货地址/发货时间/订单状态推断真实物流阶段，订单状态也只显示这个推断结果
+        status_text, st = no_waybill_status(order_status, p.receiver_address or "",
+                                            p.ship_time or "", status)
+        order_status = status_text
+        group = "done" if st == 3 else ("rejected" if st == 9 else "moving")
     else:
         # 物流件统一成真实状态：已完成 → 已签收，派送 → 待签收
         status_text = normalize_status(status, p.state)

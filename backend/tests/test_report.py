@@ -21,7 +21,7 @@ def _report_payload(waybill: str, **kw):
         "ship_time": "2026-12-28 11:22:35",
         "receiver_name": "张三",
         "receiver_phone": "13800138002",
-        "receiver_address": "广西壮族自治区贵港市港北区三合社区新庄街63号菜鸟驿站-9800",
+        "receiver_address": "广西壮族自治区示例市示例区三合社区新庄街63号菜鸟驿站-9800",
     }
     data.update(kw)
     return data
@@ -490,3 +490,45 @@ def test_report_card_repeat_updates_issued(client, new_user):
     assert r2.status_code == 200 and r2.json()["package"]["id"] == pid
     assert r2.json()["package"]["status_text"] == "已发放"
     assert r2.json()["package"]["order_status"] == "已发放"
+
+
+def test_pending_waybill_completed_not_marked_signed_when_station(client, new_user):
+    """无单号 + 订单状态「已完成」+ 收货地址是驿站：不能显示已签收，应显示待取件。"""
+    headers, _, _ = new_user()
+    base = {
+        "source_app": "柴米油盐百科", "order_type": "实物快递", "order_no": "8135",
+        "item_name": "金龙食用油", "order_status": "已完成", "waybill": "0000",
+        "ship_time": "2026-12-31 10:13:49",
+        "receiver_address": "广西壮族自治区示例市示例区 示例社区1号菜鸟驿站",
+    }
+    r = client.post("/api/packages/report", json=base, headers=headers)
+    assert r.status_code == 200, r.text
+    pkg = r.json()["package"]
+    assert pkg["waybill"] == ""
+    assert pkg["status_text"] == "已发货" and pkg["group"] == "moving"
+    assert pkg["order_status"] == "已发货"  # 地址是驿站但没轨迹，按发货时间显示已发货，不显示已完成/已签收
+
+
+def test_pending_no_waybill_shipped_not_station_is_shipped(client, new_user):
+    """无单号 + 已发货 + 普通地址：显示已发货（在途），不是已签收。"""
+    headers, _, _ = new_user()
+    base = {
+        "source_app": "A", "order_type": "实物快递", "order_no": "9001", "item_name": "x",
+        "order_status": "已完成", "waybill": "0000", "ship_time": "2026-12-31 10:00:00",
+        "receiver_address": "广东省深圳市南山区科技园1栋101",
+    }
+    pkg = client.post("/api/packages/report", json=base, headers=headers).json()["package"]
+    assert pkg["status_text"] == "已发货" and pkg["group"] == "moving"
+    assert pkg["order_status"] == "已发货"
+
+
+def test_pending_order_status_explicit_signed_kept(client, new_user):
+    """订单状态明确写「已签收」时，无单号也认可已签收。"""
+    headers, _, _ = new_user()
+    base = {
+        "source_app": "A", "order_type": "实物快递", "order_no": "9002", "item_name": "x",
+        "order_status": "已签收", "waybill": "0000", "ship_time": "2026-12-31 10:00:00",
+        "receiver_address": "广东省深圳市南山区科技园1栋101",
+    }
+    pkg = client.post("/api/packages/report", json=base, headers=headers).json()["package"]
+    assert pkg["status_text"] == "已签收" and pkg["group"] == "done"

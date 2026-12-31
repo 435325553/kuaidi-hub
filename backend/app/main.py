@@ -34,6 +34,22 @@ async def lifespan(_app: FastAPI):
         ))
         db.execute(text("UPDATE packages SET status_text = '已拒签' WHERE status_text = '拒签'"))
         db.commit()
+        # 无物流单号的实物：state 不能用旧版「已完成→已签收」的错误结论，按订单状态/发货时间重算回写，
+        # 否则会被「全部」视图当成已签收隐藏，也和页面显示的状态不一致
+        from .models import Package
+        from .services import tracking as _tk
+        rows = db.query(Package).filter(
+            (Package.waybill == "") | (Package.waybill.is_(None)),
+            Package.order_type != "虚拟卡券",
+        ).all()
+        for r in rows:
+            st_text, st_state = _tk.no_waybill_status(
+                r.order_status or "", r.receiver_address or "", r.ship_time or "", r.status_text or ""
+            )
+            if (r.status_text or "") != st_text or (r.state or 0) != st_state:
+                r.status_text = st_text
+                r.state = st_state
+        db.commit()
         # 网页「查询设置」保存的 Key 优先于环境变量
         for key, attr in (("kuaidi100_user_key", "kuaidi100_user_key"), ("kuaidi100_key", "kuaidi100_key")):
             r = db.get(AppSetting, key)

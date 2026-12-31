@@ -76,6 +76,8 @@ _PICKED_WORDS = ("已领取", "已取件", "取件成功", "已取走")
 _PENDING_SIGN_WORDS = ("待签收", "等待签收", "待您签收", "未签收")
 # 明确已经签收的文案（含驿站名里带出的「(已签收签收人凭取货码签收)」这类）
 _EXPLICIT_SIGNED_WORDS = ("已签收", "签收成功", "签收人凭", "本人签收", "已代签收")
+# 收货地址里出现这些词，说明是驿站/代收点/快递柜，货可能还在等取
+PICKUP_ADDR_WORDS = ("驿站", "菜鸟驿站", "快递柜", "丰巢", "代收点", "自提", "自提柜", "云柜", "菜鸟")
 
 
 # 卡券本身可保留的专属状态：待发货 / 待激活 / 已使用 / 已过期 / 已取消 等原样显示
@@ -124,6 +126,31 @@ def normalize_status(text: str, state: int = 0) -> str:
     if t == "拒签":
         return "已拒签"
     return t
+
+def no_waybill_status(order_status: str = "", receiver_address: str = "",
+                      ship_time: str = "", status_text: str = "") -> tuple[str, int]:
+    """无物流单号的实物：没有轨迹可佐证，绝不能凭「已完成/已送达」当成已签收。
+
+    说明：这类 App 的「已完成」是它自己兑换订单流程走完（积分兑换完成），
+    并不代表包裹已签收；收货地址是驿站也只是收件人的取件地址，不代表包裹已到驿站。
+    所以只按这些线索判定：
+    - 已取消 / 拒收 / 拒签：按真实结果；
+    - 订单状态明确写了「已签收 / 签收人」：才认为已签收；
+    - 有发货时间：已发货（在途、暂无轨迹，未签收）；
+    - 其余：待发货。
+    """
+    os_ = (order_status or "").strip()
+    st_ = (status_text or "").strip()
+    if "取消" in os_:
+        return "已取消", 0
+    if "拒收" in os_ or "拒签" in os_ or "拒收" in st_ or "拒签" in st_:
+        return "已拒签", 9
+    if "已签收" in os_ or "签收人" in os_:
+        return "已签收", 3
+    if (ship_time or "").strip():
+        return "已发货", 1
+    return "待发货", 0
+
 
 PICKUP_RE = re.compile(r"(取件码|提货码|取货码|密码)[：: ]*([0-9A-Za-z\-—－]{2,12})")
 ETA_RE = re.compile(r"(预计[^，。；\n]{0,18})")

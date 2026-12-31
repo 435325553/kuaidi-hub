@@ -137,6 +137,11 @@ def export_packages(user: User = Depends(get_current_user), db: Session = Depend
             has_cred = bool((p.card_no or "").strip() or (p.card_pin or "").strip())
             p_status = tracking.card_status(p.order_status, p.status_text, has_cred)
             p_order_status = p_status
+        elif not (p.waybill or "").strip():
+            p_status, _ = tracking.no_waybill_status(
+                p.order_status or "", p.receiver_address or "", p.ship_time or "", p.status_text or ""
+            )
+            p_order_status = p_status
         else:
             p_status = tracking.normalize_status(p.status_text, p.state)
             p_order_status = tracking.normalize_status(p.order_status) if (p.order_status or "").strip() else ""
@@ -419,13 +424,14 @@ def report_package(body: ReportIn, user: User = Depends(get_current_user), db: S
         if not pkg.delivery_method:
             pkg.delivery_method = "电子卡券"
     elif is_pending:
-        # 没有有效单号时，状态以订单状态为准（待发货 → 已发货 → 已签收 等，重复上报可更新）
-        if os_:
-            pkg.status_text = os_[:32]
-            if os_ == "已签收":
-                pkg.state = 3
-        elif not pkg.status_text:
-            pkg.status_text = "待发货"
+        # 没有有效单号 = 没有轨迹可佐证：不能凭「已完成/已送达」直接当已签收。
+        # 按收货地址（驿站/快递柜）、发货时间、订单状态合理推断，重复上报可更新
+        st_text, st_state = tracking.no_waybill_status(
+            os_raw, pkg.receiver_address or "", pkg.ship_time or "", pkg.status_text or ""
+        )
+        pkg.status_text = st_text
+        if st_state:
+            pkg.state = st_state
     else:
         if os_ and (not pkg.status_text or (pkg.status_text == "待发货" and os_ != "待发货")):
             pkg.status_text = os_[:32]
