@@ -71,3 +71,39 @@ def test_default_all_hides_signed_and_old_cards(client, new_user, monkeypatch):
     assert ov["card"] == 1
     assert ov["signed"] == 1
     assert ov["moving"] == 1
+
+
+def test_shipped_but_no_waybill_not_counted_as_pending(client, new_user):
+    """无单号但已发货（如 App 把运单号填成 0000）：不能算进「待发货」，应归到「运输中」。"""
+    headers, _, _ = new_user()
+    base = {
+        "source_app": "柴米油盐百科", "order_type": "实物快递", "order_no": "8135",
+        "item_name": "金龙食用油", "order_status": "已完成", "waybill": "0000",
+        "ship_time": "2026-12-31 10:13:49",
+        "receiver_address": "广东省深圳市南山区科技园1栋101",
+    }
+    pkg = client.post("/api/packages/report", json=base, headers=headers).json()["package"]
+    assert pkg["status_text"] == "已发货"
+
+    def items(state):
+        r = client.get("/api/packages", params={"state": state, "page_size": 100}, headers=headers)
+        return {i["order_no"] for i in r.json()["items"]}
+
+    assert "8135" in items("moving")     # 已发货 → 运输中
+    assert "8135" not in items("pending")  # 不在待发货
+    assert "8135" in items("all")        # 默认全部能看到
+
+    ov = client.get("/api/overview", headers=headers).json()["summary"]
+    assert ov["pending"] == 0 and ov["moving"] == 1
+
+
+def test_real_pending_still_counted(client, new_user):
+    """真正未发货（无单号、无发货时间）：显示待发货，算进「待发货」。"""
+    headers, _, _ = new_user()
+    base = {"source_app": "A", "order_type": "实物快递", "order_no": "P9", "item_name": "x", "order_status": "待发货"}
+    pkg = client.post("/api/packages/report", json=base, headers=headers).json()["package"]
+    assert pkg["status_text"] == "待发货"
+    def items(state):
+        return {i["order_no"] for i in client.get("/api/packages", params={"state": state}, headers=headers).json()["items"]}
+    assert "P9" in items("pending")
+    assert "P9" not in items("moving")

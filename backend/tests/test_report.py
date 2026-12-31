@@ -547,3 +547,35 @@ def test_placeholder_waybill_clears_fake_company(client, new_user):
     assert pkg["waybill"] == ""
     assert pkg["company_name"] == "" and pkg["company_code"] == ""
     assert pkg["status_text"] == "已发货"
+
+
+def test_has_waybill_but_track_fails_not_marked_signed(client, new_user, monkeypatch):
+    """有单号但查询失败、App 订单状态是已完成：不能直接标已签收。"""
+    headers, _, _ = new_user()
+    monkeypatch.setattr(tracking, "resolve_waybill", lambda wb, tail="", company_code="": (False, {"error": "查无结果"}))
+    base = {
+        "source_app": "柴米油盐百科", "order_type": "实物快递", "order_no": "6001",
+        "waybill": "YT8800000000009", "order_status": "已完成", "item_name": "x",
+        "ship_time": "2026-12-31 10:00:00", "receiver_phone": "13800138000",
+    }
+    pkg = client.post("/api/packages/report", json=base, headers=headers).json()["package"]
+    assert pkg["status_text"] != "已签收"
+    assert pkg["group"] == "moving"  # 不应进入已签收（done）
+    # 默认全部里能看到它（没被当已签收隐藏）
+    names = {i["waybill"] for i in client.get("/api/packages", params={"state": "all"}, headers=headers).json()["items"]}
+    assert "YT8800000000009" in names
+
+
+def test_order_status_not_signed_when_not_actually_signed(client, new_user, monkeypatch):
+    """查询失败 + App 订单状态已完成：展示的订单状态也不能是已签收，要和物流状态一致。"""
+    headers, _, _ = new_user()
+    monkeypatch.setattr(tracking, "resolve_waybill", lambda wb, tail="", company_code="": (False, {"error": "查无结果"}))
+    base = {
+        "source_app": "A", "order_type": "实物快递", "order_no": "6002",
+        "waybill": "YT8800000000011", "order_status": "已完成", "item_name": "x",
+        "ship_time": "2026-12-31 10:00:00",
+    }
+    pkg = client.post("/api/packages/report", json=base, headers=headers).json()["package"]
+    assert pkg["status_text"] != "已签收"
+    assert pkg["order_status"] != "已签收"
+    assert pkg["order_status"] == pkg["status_text"]

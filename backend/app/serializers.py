@@ -32,8 +32,10 @@ def to_package_out(p) -> PackageOut:
         status_text = normalize_status(status, p.state)
         # 订单状态同样归一，避免列表里又出现「已完成」
         order_status = normalize_status(order_status) if order_status else ""
-        # 物流轨迹显示还在待取件/待签收时，订单状态不能和物流状态打架（例如 App 写已完成但货还在驿站）
-        if p.state in (5, 10) and status_text:
+        # 订单状态不能和物流状态打架：
+        # 1) 实际还在待取件/待签收，订单状态却显示已签收 → 跟随物流状态；
+        # 2) 还没有真实签收（state 不在已签收组），订单状态不能显示「已签收」→ 跟随物流状态
+        if (p.state in (5, 10) or p.state not in (3,)) and status_text and order_status == "已签收":
             order_status = status_text
         group = state_group(p.state, p.pickup_code or "")
     # 没有物流单号时不展示快递公司：公司名多为 App 瞎填/占位（如 0000 对应的“顺丰速运”），属假信息

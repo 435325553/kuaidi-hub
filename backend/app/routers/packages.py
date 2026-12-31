@@ -443,9 +443,17 @@ def report_package(body: ReportIn, user: User = Depends(get_current_user), db: S
         if st_state:
             pkg.state = st_state
     else:
+        # 有单号但还没查过轨迹（query 失败/未查）时的兜底文案。
+        # 关键：App 的「已完成/已送达」只代表它订单流程走完，不等于包裹已签收，
+        # 不能因此把 state 强置成已签收（会被「全部」当已签收隐藏，也是误报）。
         if os_ and (not pkg.status_text or (pkg.status_text == "待发货" and os_ != "待发货")):
-            pkg.status_text = os_[:32]
-        if os_ == "已签收":
+            if os_ == "已签收" and not any(k in os_raw for k in ("已签收", "签收人")):
+                # 由「已完成」折算来的，降级为「已发货」（有单号即已发货，尚未确认签收）
+                pkg.status_text = "已发货"
+            else:
+                pkg.status_text = os_[:32]
+        # 只有订单状态本身就明确写「已签收」才置为已签收
+        if any(k in os_raw for k in ("已签收", "签收人")):
             pkg.state = 3
     pkg.updated_at = now
     db.commit()

@@ -147,7 +147,12 @@ def no_waybill_status(order_status: str = "", receiver_address: str = "",
         return "已拒签", 9
     if "已签收" in os_ or "签收人" in os_:
         return "已签收", 3
+    # 注意「待发货」也含「发货」二字，必须先排除“待…”类状态
+    if any(k in os_ for k in ("待发货", "待揽收", "待取", "待处理", "待出库")):
+        return "待发货", 0
     if (ship_time or "").strip():
+        return "已发货", 1
+    if "发货" in os_ or "运输" in os_ or "派送" in os_ or "在途" in os_ or "发出" in os_:
         return "已发货", 1
     return "待发货", 0
 
@@ -424,6 +429,15 @@ def _query_user_api(waybill: str, company_code: str = "") -> tuple[bool, dict]:
     return False, {"error": "暂无轨迹"}
 
 
+# 只有这些关键字代表网络/临时异常，值得重试一次；其余（暂无轨迹/额度/Key 无效/伪造）重试无意义
+_RETRYABLE_HINTS = ("查询失败", "超时", "timeout", "timed out", "连接", "Connection", "网络", "暂时")
+
+
+def _is_retryable(err: str) -> bool:
+    e = err or ""
+    return any(k in e for k in _RETRYABLE_HINTS)
+
+
 def resolve_waybill(waybill: str, phone_tail: str = "", company_code: str = "") -> tuple[bool, dict]:
     """查物流轨迹（按优先级）：
     1. YYB 微信小程序通道（3 个微信账号轮询，免费）
@@ -444,22 +458,28 @@ def resolve_waybill(waybill: str, phone_tail: str = "", company_code: str = "") 
         if ok:
             return True, payload
         err = str(payload.get("error") or "")
-        if "额度" in err or "Key" in err:
-            return False, payload  # 401/429 不重试，避免白耗
-        ok2, payload2 = _query_user_api(waybill, company_code)
-        if ok2:
-            return True, payload2
-        if yyb_err and not payload2.get("error"):
-            payload2["error"] = yyb_err
-        return False, payload2
+        # 只有网络/临时异常才重试一次；额度用完、Key 失效、「暂无轨迹」这类结果确定，重试纯属白耗额度
+        if _is_retryable(err):
+            ok2, payload2 = _query_user_api(waybill, company_code)
+            if ok2:
+                return True, payload2
+            if yyb_err and not payload2.get("error"):
+                payload2["error"] = yyb_err
+            return False, payload2
+        if yyb_err and not err:
+            payload["error"] = yyb_err
+        return False, payload
     last_err: dict = {"error": "暂无轨迹"}
     for attempt in range(2):
         ok, payload = _query_stdio(waybill, phone_tail)
         if ok:
             return True, payload
         last_err = payload
-        if attempt == 0:
+        # 非临时错误（暂无轨迹 / 额度 / 伪造数据）不重试，省免费额度
+        if attempt == 0 and _is_retryable(str(payload.get("error") or "")):
             time.sleep(0.5)
+            continue
+        break
     if yyb_err and not last_err.get("error"):
         last_err["error"] = yyb_err
     return False, last_err

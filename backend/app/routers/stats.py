@@ -45,20 +45,28 @@ def card_state_cond(state: str):
 
 
 def status_filters():
-    """各状态分组条件（概览统计与列表筛选共用，保证口径一致）。"""
+    """各状态分组条件（概览统计与列表筛选共用，保证口径一致）。
+
+    关键点：待发货 / 运输中 等不能只看「有没有物流单号」。现在存在「已发货但没单号」的实物
+    （如 App 把运单号填成占位 0000），它们是一条已发货记录，不能被算进「待发货」，
+    所以要结合 state 判断：
+      - 待发货：无单号 且 state=0（真正还没发货）；
+      - 运输中：state 属于在途分组，且排除「无单号 + state=0」的真待发货。
+    """
+    physical = Package.order_type != CARD_CT
+    # 真正未发货：无单号且状态还是 0（待揽收/待发货）
+    truly_pending = and_(Package.waybill == "", Package.state == 0)
     return {
         "card": Package.order_type == CARD_CT,
-        "pending": and_(Package.waybill == "", Package.order_type != CARD_CT),
-        "moving": and_(Package.waybill != "", Package.order_type != CARD_CT,
-                       Package.state.in_(tracking.GROUP_TRANSIT)),
-        "delivering": and_(Package.waybill != "", Package.order_type != CARD_CT,
-                           Package.state.in_(tracking.GROUP_DELIVERING)),
-        "pickup": and_(Package.waybill != "", Package.order_type != CARD_CT,
+        "pending": and_(physical, truly_pending),
+        "moving": and_(physical, Package.state.in_(tracking.GROUP_TRANSIT), ~truly_pending),
+        "delivering": and_(physical, Package.state.in_(tracking.GROUP_DELIVERING)),
+        "pickup": and_(physical,
                        or_(Package.state.in_(tracking.GROUP_PICKUP),
                            and_(Package.pickup_code != "", Package.state.notin_(SIGNED_OR_REJECTED)))),
-        "signed": and_(Package.order_type != CARD_CT, Package.state.in_(tracking.GROUP_SIGNED)),
-        "rejected": and_(Package.order_type != CARD_CT, Package.state.in_(tracking.GROUP_REJECTED)),
-        "done": and_(Package.order_type != CARD_CT, Package.state.in_(tracking.GROUP_DONE)),
+        "signed": and_(physical, Package.state.in_(tracking.GROUP_SIGNED)),
+        "rejected": and_(physical, Package.state.in_(tracking.GROUP_REJECTED)),
+        "done": and_(physical, Package.state.in_(tracking.GROUP_DONE)),
     }
 
 
