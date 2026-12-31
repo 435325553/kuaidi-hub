@@ -38,17 +38,17 @@ def test_parse_wxapp_408_or_empty():
 
 
 def test_accounts_round_robin(monkeypatch):
-    monkeypatch.setattr(settings, "yyb_refs", "1,2,3")
+    monkeypatch.setattr(settings, "yyb_refs", "9,5,2")
     wxapp_track._rr_index = 0
-    assert wxapp_track._pick_order()[0] == "1"
+    assert wxapp_track._pick_order()[0] == "9"
+    assert wxapp_track._pick_order()[0] == "5"
     assert wxapp_track._pick_order()[0] == "2"
-    assert wxapp_track._pick_order()[0] == "3"
-    assert wxapp_track._pick_order()[0] == "1"
+    assert wxapp_track._pick_order()[0] == "9"
 
 
 def test_resolve_prefers_wxapp(monkeypatch):
     """YYB 通道成功时直接返回，不再消耗个人版 Key / stdio。"""
-    monkeypatch.setattr(settings, "yyb_refs", "1,2,3")
+    monkeypatch.setattr(settings, "yyb_refs", "9,5,2")
     monkeypatch.setattr(settings, "kuaidi100_user_key", "uk-test")
     calls = {"key": 0}
 
@@ -69,7 +69,7 @@ def test_resolve_prefers_wxapp(monkeypatch):
 
 def test_resolve_wxapp_final_does_not_fallback(monkeypatch):
     """408（如缺手机后四位）是确定性无结果，不回落消耗其它额度。"""
-    monkeypatch.setattr(settings, "yyb_refs", "1,2,3")
+    monkeypatch.setattr(settings, "yyb_refs", "9,5,2")
     monkeypatch.setattr(settings, "kuaidi100_user_key", "uk-test")
     called = {"key": 0}
 
@@ -95,3 +95,19 @@ def test_normalize_status():
     assert tracking.normalize_status("", 3) == "已签收"
     assert tracking.normalize_status("", 5) == "待签收"
     assert tracking.STATE_TEXT[5] == "待签收" and tracking.STATE_TEXT[9] == "已拒签"
+
+
+def test_parse_wxapp_station_not_signed_even_if_ischeck():
+    """驿站代收/待签收：即使 ischeck=1 也不能显示已签收。"""
+    ctx = "【代收点】您的快件已投递，收件人凭取件码在【XX驿站】领取"
+    p = wxapp_track.parse_wxapp(_sample(ischeck="1", state=3, ctx=ctx, st="签收"), "yunda")
+    assert p is not None and p["state"] == 10 and p["status_text"] == "待取件"
+    p2 = wxapp_track.parse_wxapp(_sample(ischeck="1", state=3, ctx="快件已到达XX驿站，待签收", st="签收"), "yunda")
+    assert p2 is not None and p2["state"] == 10 and p2["status_text"] == "待取件"
+
+
+def test_infer_state_prefers_pickup_over_signed_word():
+    assert tracking.infer_state("您的快件已到达驿站，待签收") == 10
+    assert tracking.infer_state("快件已到达网点，等待签收") == 5
+    assert tracking.infer_state("快件已领取，收件人在菜鸟驿站取件") == 3
+    assert tracking.infer_state("您的快件已签收，签收人：本人") == 3

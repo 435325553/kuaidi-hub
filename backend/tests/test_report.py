@@ -453,3 +453,40 @@ def test_report_source_account_saved_and_merged(client, new_user, monkeypatch):
     c1 = client.post("/api/packages/report", json=card, headers=headers).json()["package"]
     assert c1["source_account"] == "13800138000"
     assert client.get("/api/packages", headers=headers).json()["total"] == 2
+
+
+def test_report_placeholder_waybill_still_updates_status(client, new_user, monkeypatch):
+    """客户端物流信息是占位「0000」时：不阻断上报，已有记录状态能更新为已发货。"""
+    headers, _, _ = new_user()
+    monkeypatch.setattr(tracking, "resolve_waybill", lambda wb, tail="", company_code="": (False, {"error": "查无结果"}))
+    base = {"source_app": "柴米油盐百科", "order_type": "实物快递", "order_no": "8135", "item_name": "花生油"}
+    r1 = client.post("/api/packages/report", json={**base, "order_status": "待发货"}, headers=headers)
+    assert r1.status_code == 200
+    pid = r1.json()["package"]["id"]
+    r2 = client.post(
+        "/api/packages/report",
+        json={**base, "waybill": "0000", "order_status": "已发货", "ship_time": "2026-12-31 10:13:49"},
+        headers=headers,
+    )
+    assert r2.status_code == 200, r2.text
+    pkg = r2.json()["package"]
+    assert pkg["id"] == pid and pkg["waybill"] == ""
+    assert pkg["order_status"] == "已发货" and pkg["status_text"] == "已发货"
+    assert pkg["ship_time"] == "2026-12-31 10:13:49"
+    # 之后补真实单号，合并到同一条
+    r3 = client.post("/api/packages/report", json={**base, "waybill": "YT8800000000001", "order_status": "已发货"}, headers=headers)
+    assert r3.status_code == 200 and r3.json()["package"]["id"] == pid
+    assert r3.json()["package"]["waybill"] == "YT8800000000001"
+
+
+def test_report_card_repeat_updates_issued(client, new_user):
+    """已有卡券重复上报：订单状态变为已发货/已发放时状态跟着更新。"""
+    headers, _, _ = new_user()
+    base = {"source_app": "柴米油盐百科", "order_type": "虚拟卡券", "order_no": "8989", "item_name": "京东E卡20元", "card_brand": "京东E卡"}
+    r1 = client.post("/api/packages/report", json={**base, "order_status": "待发货"}, headers=headers)
+    assert r1.status_code == 200 and r1.json()["package"]["status_text"] == "待发货"
+    pid = r1.json()["package"]["id"]
+    r2 = client.post("/api/packages/report", json={**base, "order_status": "已发货", "card_no": "JD001", "card_pin": "PIN001"}, headers=headers)
+    assert r2.status_code == 200 and r2.json()["package"]["id"] == pid
+    assert r2.json()["package"]["status_text"] == "已发放"
+    assert r2.json()["package"]["order_status"] == "已发放"

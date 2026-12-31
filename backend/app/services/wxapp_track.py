@@ -61,7 +61,7 @@ def _pick_order() -> list[str]:
 
 
 def _server() -> str:
-    return (getattr(settings, "yyb_server", "") or "").rstrip("/")
+    return (getattr(settings, "yyb_server", "") or "http://192.168.2.200:8000").rstrip("/")
 
 
 def _common(ctx: dict, visit: str) -> dict:
@@ -142,7 +142,13 @@ def parse_wxapp(obj: dict, com: str = "") -> dict | None:
     m = tracking.PICKUP_RE.search(alltext)
     pickup = m.group(2) if m else ""
     state = tracking.infer_state(latest["context"], pickup)
-    if state != 9 and str(obj.get("ischeck", "")) in ("1", "True", "true"):
+    # ischeck=1 在部分快递公司会把「驿站/快递柜代收」也算签收：
+    # 明确是待取件/待签收时不能用 ischeck 覆盖成已签收
+    if (
+        state not in (3, 9, 10, 5)
+        and str(obj.get("ischeck", "")) in ("1", "True", "true")
+        and not any(k in latest["context"] for k in tracking._PICKUP_WORDS + tracking._PENDING_SIGN_WORDS)
+    ):
         state = 3  # 已签收
     if state == 0:
         st = str((rows[0] or {}).get("status") or "")

@@ -271,9 +271,11 @@ def report_package(body: ReportIn, user: User = Depends(get_current_user), db: S
     # 公司名归一（圆通 -> 圆通速递），参与去重，避免简称/全称各存一条
     company_name = svc.canonical_company(body.company_name.strip())
     ck = svc.norm_company_key("", company_name)
+    # 占位/无效单号（如客户端把物流信息写成「0000」）不能当真实单号，也不阻断整条上报：
+    # 清空后按「未发货」路径继续更新订单状态、发货时间等字段，避免已发货状态永远更新不进来
+    if wb and (len(wb) < 6 or re.fullmatch(r"0+", wb) or wb in {"无", "NONE", "NULL", "-", "—"}):
+        wb = ""
     has_wb = bool(wb)
-    if has_wb and len(wb) < 6:
-        raise HTTPException(status_code=422, detail="物流单号至少 6 位")
     if not has_wb:
         if not order_no:
             raise HTTPException(status_code=422, detail="没有物流单号时，必须填订单编号 order_no（用于去重）")
@@ -417,10 +419,13 @@ def report_package(body: ReportIn, user: User = Depends(get_current_user), db: S
         if not pkg.delivery_method:
             pkg.delivery_method = "电子卡券"
     elif is_pending:
-        if os_ and (not pkg.status_text or (pkg.status_text == "待发货" and os_ != "待发货")):
+        # 没有有效单号时，状态以订单状态为准（待发货 → 已发货 → 已签收 等，重复上报可更新）
+        if os_:
             pkg.status_text = os_[:32]
-        if not pkg.status_text:
-            pkg.status_text = os_ or "待发货"
+            if os_ == "已签收":
+                pkg.state = 3
+        elif not pkg.status_text:
+            pkg.status_text = "待发货"
     else:
         if os_ and (not pkg.status_text or (pkg.status_text == "待发货" and os_ != "待发货")):
             pkg.status_text = os_[:32]
@@ -434,11 +439,11 @@ def report_package(body: ReportIn, user: User = Depends(get_current_user), db: S
         return ReportResult(ok=True, tracked=False, message="已上报（虚拟卡券，无需物流查询）", package=to_package_out(pkg))
     if is_pending:
         db.refresh(pkg)
-        return ReportResult(
-            ok=True, tracked=False,
-            message="已上报（实物快递未发货，暂无单号；发货后补单号会自动合并到这条）",
-            package=to_package_out(pkg),
-        )
+        if (pkg.status_text or "") not in ("", "待发货"):
+            msg = f"已上报（暂无有效物流单号，订单状态已更新为{pkg.status_text}；有真实单号后补报会自动合并到这条）"
+        else:
+            msg = "已上报（实物快递未发货，暂无单号；发货后补单号会自动合并到这条）"
+        return ReportResult(ok=True, tracked=False, message=msg, package=to_package_out(pkg))
 
     # 尝试补全物流轨迹；失败不影响上报成功。sync 可能因合并重复记录返回另一条对象
     tail = (body.phone_tail or body.receiver_phone or "").strip()
