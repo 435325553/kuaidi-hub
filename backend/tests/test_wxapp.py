@@ -111,3 +111,12 @@ def test_infer_state_prefers_pickup_over_signed_word():
     assert tracking.infer_state("快件已到达网点，等待签收") == 5
     assert tracking.infer_state("快件已领取，收件人在菜鸟驿站取件") == 3
     assert tracking.infer_state("您的快件已签收，签收人：本人") == 3
+
+
+def test_station_name_with_signed_parenthetical_is_signed():
+    """驿站名带出「(已签收签收人凭取货码签收)」= 已凭码签收，不能还显示待取件。"""
+    ctx = "【代收点】您的快件已投递，收件人凭取件码在【XX社区63号店(已签收签收人凭取货码签收)】领取"
+    assert tracking.infer_state(ctx) == 3
+    p = wxapp_track.parse_wxapp(_sample(ischeck="1", state=3, ctx=ctx, st="签收"), "yunda")
+    assert p is not None and p["state"] == 3 and p["status_text"] == "已签收"
+    assert tracking.infer_state("已到驿站，可凭取件码领取") == 10

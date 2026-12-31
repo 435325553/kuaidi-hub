@@ -74,6 +74,8 @@ _PICKUP_WORDS = (
 _PICKED_WORDS = ("已领取", "已取件", "取件成功", "已取走")
 # 明确还没签收的文案
 _PENDING_SIGN_WORDS = ("待签收", "等待签收", "待您签收", "未签收")
+# 明确已经签收的文案（含驿站名里带出的「(已签收签收人凭取货码签收)」这类）
+_EXPLICIT_SIGNED_WORDS = ("已签收", "签收成功", "签收人凭", "本人签收", "已代签收")
 
 
 # 卡券本身可保留的专属状态：待发货 / 待激活 / 已使用 / 已过期 / 已取消 等原样显示
@@ -165,6 +167,9 @@ def infer_state(context: str, pickup_code: str = "") -> int:
         return 3
     pending_sign = any(k in t for k in _PENDING_SIGN_WORDS)
     pickup_hint = bool(pickup_code) or any(k in t for k in _PICKUP_WORDS)
+    if not pending_sign and any(k in t for k in _EXPLICIT_SIGNED_WORDS):
+        # 驿站名里带出的「(已签收签收人凭取货码签收)」= 凭取货码签收完成，直接算已签收
+        return 3
     if pending_sign or pickup_hint:
         # 明确「待签收」或已到驿站/代收点/快递柜：都还没真正签收，不能算已签收
         return 10 if pickup_hint else 5

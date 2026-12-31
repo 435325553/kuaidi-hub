@@ -42,6 +42,25 @@ function statusLabel(p: PackageItem): string {
   return STATE_TEXT[p.state] ?? '待揽收';
 }
 
+/** 只有订单状态、还没有物流单号的实物（如 App 把运单号填成 0000 被清空）：用单独的琥珀色标注，避免和「运输中」混在一起 */
+function isOrderOnly(p: PackageItem): boolean {
+  const label = statusLabel(p);
+  return p.order_type !== '虚拟卡券' && !p.waybill && (label === '待发货' || label === '已发货');
+}
+
+function chipClass(p: PackageItem): string {
+  if (p.state === 9) return 'chip-rejected';
+  if (isOrderOnly(p)) return 'chip-info';
+  return `chip-${p.group}`;
+}
+
+/** 无单号的实物不显示「未知快递」，改为「暂无物流单号」 */
+function companyLabel(p: PackageItem): string {
+  if (p.company_name || p.card_brand) return p.company_name || p.card_brand || '';
+  if (p.order_type === '虚拟卡券') return '虚拟卡券';
+  return p.waybill ? '未知快递' : '暂无物流单号';
+}
+
 export default function Dashboard({ onReport }: { onReport?: () => void }) {
   const [ov, setOv] = useState<Overview | null>(null);
   const [items, setItems] = useState<PackageItem[]>([]);
@@ -226,8 +245,8 @@ export default function Dashboard({ onReport }: { onReport?: () => void }) {
                 <button key={p.id} className="pkg" onClick={() => setActiveId(p.id)}>
                   <div className="pkg-left">
                     <div className="pkg-title">
-                      <span className={`chip chip-${p.state === 9 ? 'rejected' : p.group}`}>{statusLabel(p)}</span>
-                      <span className="company">{p.company_name || p.card_brand || '未知快递'}</span>
+                      <span className={`chip ${chipClass(p)}`}>{statusLabel(p)}</span>
+                      <span className="company">{companyLabel(p)}</span>
                       {p.waybill && <span className="waybill">{p.waybill}</span>}
                     </div>
                     {p.item_name && <div className="pkg-item">{p.item_name}</div>}
@@ -284,7 +303,7 @@ function EmptyState({ hasQuery, onReport }: { hasQuery: boolean; onReport?: () =
   );
 }
 
-function KV({ k, v, span }: { k: string; v: string; span?: boolean }) {
+function KV({ k, v, span }: { k: string; v: ReactNode; span?: boolean }) {
   return (
     <div className={span ? 'kv span-2' : 'kv'}>
       <span>{k}</span>
@@ -366,8 +385,8 @@ function DetailDrawer({
         <div className="drawer-head">
           <div className="dh-left">
             <div className="drawer-company">
-              {pkg.company_name || pkg.card_brand || '未知快递'}
-              <span className={`chip chip-${pkg.state === 9 ? 'rejected' : pkg.group}`}>{statusLabel(pkg)}</span>
+              {companyLabel(pkg)}
+              <span className={`chip ${chipClass(pkg)}`}>{statusLabel(pkg)}</span>
             </div>
             <div className="drawer-waybill">
               {pkg.waybill || `订单 ${pkg.order_no}`}
@@ -418,7 +437,7 @@ function DetailDrawer({
           <div className="d-sec">
             <div className="sec-h">包裹信息</div>
             <div className="detail-grid">
-              <KV k="状态" v={statusLabel(pkg)} />
+              <KV k="状态" v={<span className={`chip ${chipClass(pkg)}`}>{statusLabel(pkg)}</span>} />
               {!isCard && <KV k="取件码" v={pkg.pickup_code || '—'} />}
               {!isCard && <KV k="预计到货" v={pkg.eta || '—'} />}
               <KV k="来源" v={SOURCE_LABEL[pkg.source] ?? pkg.source} />
@@ -443,7 +462,11 @@ function DetailDrawer({
               ) : error ? (
                 <div className="banner error"><Icon name="alert" size={17} /><span>{error}</span></div>
               ) : !pkg.waybill ? (
-                <div className="empty small">尚未发货，发货后补报物流单号即可自动合并并查询轨迹</div>
+                <div className="empty small">
+                  {statusLabel(pkg) === '待发货'
+                    ? '尚未发货，发货后补报物流单号即可自动合并并查询轨迹'
+                    : `订单状态：${statusLabel(pkg)}；还没有物流单号（App 上报为空或是 0000 这类占位值）。拿到真实单号后再上报会自动合并到这条并查询轨迹`}
+                </div>
               ) : events.length === 0 ? (
                 <div className="empty small">暂无轨迹记录</div>
               ) : (
