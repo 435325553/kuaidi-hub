@@ -299,7 +299,7 @@ input:focus, select:focus, textarea:focus {
 .pkgs { display: grid; gap: 10px; }
 .pkg {
   display: flex; align-items: center; gap: 10px; width: 100%; text-align: left;
-  padding: 13px 14px; background: var(--card);
+  padding: 13px 14px; background: var(--card); cursor: pointer;
   border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow-1);
   transition: border-color .15s, box-shadow .15s, transform .1s;
 }
@@ -349,6 +349,13 @@ input:focus, select:focus, textarea:focus {
 .pkg-meta .tag-platform { background: var(--brand-soft); color: var(--brand-dark); font-weight: 700; }
 .pkg-meta .src { background: #eef0f4; }
 .pkg-arrow { flex: none; color: #c9cfda; display: grid; place-items: center; }
+.pkg-del {
+  flex: none; width: 34px; height: 34px; border-radius: 10px;
+  display: grid; place-items: center; color: #b3bac6;
+  transition: background .15s, color .15s;
+}
+.pkg-del:hover, .pkg-del:active { background: var(--red-soft); color: var(--red); }
+.pkg-del:disabled { opacity: .45; }
 .list-foot { padding: 12px 4px; color: var(--muted); font-size: 12.5px; text-align: center; }
 
 /* 骨架屏 */

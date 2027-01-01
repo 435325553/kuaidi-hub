@@ -73,6 +73,7 @@ export default function Dashboard({ onReport }: { onReport?: () => void }) {
   const [error, setError] = useState('');
   const [toast, setToast] = useState('');
   const [activeId, setActiveId] = useState<number | null>(null);
+  const [deletingId, setDeletingId] = useState<number | null>(null);
   const [tick, setTick] = useState(0);
 
   useEffect(() => {
@@ -111,6 +112,22 @@ export default function Dashboard({ onReport }: { onReport?: () => void }) {
 
   const active = useMemo(() => items.find((i) => i.id === activeId) ?? null, [items, activeId]);
   const reload = () => setTick((t) => t + 1);
+
+  async function removeItem(p: PackageItem) {
+    const label = p.order_type === '虚拟卡券' ? '卡券' : '包裹';
+    if (!window.confirm(`删除${label} ${p.waybill || p.order_no || p.item_name || p.id}？轨迹历史会一并清除。`)) return;
+    setDeletingId(p.id);
+    try {
+      await api.deletePackage(p.id);
+      if (activeId === p.id) setActiveId(null);
+      setToast(`已删除${label}`);
+      reload();
+    } catch (e) {
+      setToast(e instanceof Error ? e.message : '删除失败');
+    } finally {
+      setDeletingId(null);
+    }
+  }
   const num = (k: Exclude<Filter, 'all'>) => ov?.summary[k] ?? 0;
   const kindNum = (k: Kind) => (k === 'physical' ? ov?.summary.physical ?? 0 : k === 'card' ? ov?.summary.card ?? 0 : 0);
 
@@ -249,7 +266,14 @@ export default function Dashboard({ onReport }: { onReport?: () => void }) {
             {items.map((p) => {
               const isCard = p.order_type === '虚拟卡券';
               return (
-                <button key={p.id} className="pkg" onClick={() => setActiveId(p.id)}>
+                <div
+                  key={p.id}
+                  className="pkg"
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => setActiveId(p.id)}
+                  onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setActiveId(p.id); } }}
+                >
                   <div className="pkg-left">
                     <div className="pkg-title">
                       <span className={`chip ${chipClass(p)}`}>{statusLabel(p)}</span>
@@ -272,8 +296,18 @@ export default function Dashboard({ onReport }: { onReport?: () => void }) {
                       <span className="src">{SOURCE_LABEL[p.source] ?? p.source}</span>
                     </div>
                   </div>
+                  <button
+                    type="button"
+                    className="pkg-del"
+                    aria-label="删除"
+                    title="删除"
+                    disabled={deletingId === p.id}
+                    onClick={(e) => { e.stopPropagation(); removeItem(p); }}
+                  >
+                    <Icon name="trash" size={16} />
+                  </button>
                   <span className="pkg-arrow"><Icon name="chevron" size={18} /></span>
-                </button>
+                </div>
               );
             })}
           </div>
