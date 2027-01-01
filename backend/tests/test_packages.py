@@ -109,7 +109,7 @@ def test_track_import_and_isolation(client, new_user, fake_tracking):
     # 统计
     ov = client.get("/api/overview", headers=h_a).json()["summary"]
     assert ov == {"total": 2, "physical": 2, "pending": 0, "moving": 0, "delivering": 0,
-                  "pickup": 1, "signed": 1, "rejected": 0, "card": 0}
+                  "pickup": 1, "signed": 1, "rejected": 0, "card": 0, "card_pending": 0}
 
     # 导出 xlsx
     exp = client.get("/api/packages/export", headers=h_a)

@@ -103,6 +103,8 @@ def overview(user: User = Depends(get_current_user), db: Session = Depends(get_d
             "rejected": count(conds["rejected"]),
             # 卡券只统计近 2 天，与列表口径一致
             "card": count(and_(Package.order_type == CARD_CT, card_visible_cond())),
+            "card_pending": count(and_(Package.order_type == CARD_CT, card_visible_cond(),
+                                       card_state_cond("pending"))),
         },
         "accounts": accounts,
         "events": events,

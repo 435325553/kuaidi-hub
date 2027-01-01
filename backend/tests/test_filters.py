@@ -107,3 +107,21 @@ def test_real_pending_still_counted(client, new_user):
         return {i["order_no"] for i in client.get("/api/packages", params={"state": state}, headers=headers).json()["items"]}
     assert "P9" in items("pending")
     assert "P9" not in items("moving")
+
+
+def test_card_pending_summary_matches_filter(client, new_user):
+    """概览「待发放卡券」与卡券待发放筛选口径一致。"""
+    headers, _, _ = new_user()
+    client.post("/api/packages/report", json={
+        "source_app": "A", "order_type": "虚拟卡券", "order_no": "C1",
+        "item_name": "京东E卡10元", "order_status": "待发货",
+    }, headers=headers)
+    client.post("/api/packages/report", json={
+        "source_app": "A", "order_type": "虚拟卡券", "order_no": "C2",
+        "item_name": "京东E卡20元", "order_status": "已发放",
+        "card_no": "ZT1", "card_pin": "PIN1",
+    }, headers=headers)
+    ov = client.get("/api/overview", headers=headers).json()["summary"]
+    assert ov["card"] == 2 and ov["card_pending"] == 1
+    items = client.get("/api/packages", params={"kind": "card", "state": "pending"}, headers=headers).json()["items"]
+    assert [i["order_no"] for i in items] == ["C1"]

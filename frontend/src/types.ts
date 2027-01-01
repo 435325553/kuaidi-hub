@@ -96,7 +96,7 @@ export interface TrackEvent {
 export interface Overview {
   summary: {
     total: number; physical: number; pending: number; moving: number; delivering: number;
-    pickup: number; signed: number; rejected: number; card: number;
+    pickup: number; signed: number; rejected: number; card: number; card_pending: number;
   };
   accounts: number;
   events: number;

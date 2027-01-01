@@ -21,7 +21,7 @@ def _report_payload(waybill: str, **kw):
         "ship_time": "2026-12-28 11:22:35",
         "receiver_name": "张三",
         "receiver_phone": "13800138002",
-        "receiver_address": "广西壮族自治区示例市示例区三合社区新庄街63号菜鸟驿站-9800",
+        "receiver_address": "广西壮族自治区贵港市港北区三合社区新庄街63号菜鸟驿站-9800",
     }
     data.update(kw)
     return data
@@ -499,7 +499,7 @@ def test_pending_waybill_completed_not_marked_signed_when_station(client, new_us
         "source_app": "柴米油盐百科", "order_type": "实物快递", "order_no": "8135",
         "item_name": "金龙食用油", "order_status": "已完成", "waybill": "0000",
         "ship_time": "2026-12-31 10:13:49",
-        "receiver_address": "广西壮族自治区示例市示例区 示例社区1号菜鸟驿站",
+        "receiver_address": "广西壮族自治区贵港市港北区 三合社区新庄街63号菜鸟驿站7450-天梦",
     }
     r = client.post("/api/packages/report", json=base, headers=headers)
     assert r.status_code == 200, r.text
@@ -579,3 +579,21 @@ def test_order_status_not_signed_when_not_actually_signed(client, new_user, monk
     assert pkg["status_text"] != "已签收"
     assert pkg["order_status"] != "已签收"
     assert pkg["order_status"] == pkg["status_text"]
+
+
+def test_card_pickup_code_report(client, new_user):
+    """门店自提卡券：提货号通过 pickup_code 上报并按订单号合并更新，空字段不覆盖。"""
+    headers, _, _ = new_user()
+    base = {
+        "source_app": "柴米油盐百科", "order_type": "虚拟卡券", "order_no": "8508",
+        "item_name": "京东E卡10元面值", "order_status": "已完成",
+        "card_brand": "京东E卡", "card_face_value": "10元",
+        "delivery_method": "门店自提",
+    }
+    r1 = client.post("/api/packages/report", json={**base, "pickup_code": "ZT20261231141735325",
+                                                   "note": "4788-2141-E794-93D6"}, headers=headers).json()["package"]
+    assert r1["pickup_code"] == "ZT20261231141735325"
+    assert r1["note"] == "4788-2141-E794-93D6"
+    r2 = client.post("/api/packages/report", json=base, headers=headers).json()["package"]
+    assert r2["id"] == r1["id"]
+    assert r2["pickup_code"] == "ZT20261231141735325"

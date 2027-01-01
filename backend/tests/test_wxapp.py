@@ -6,7 +6,7 @@ from app.config import settings
 from app.services import tracking, wxapp_track
 
 
-def _sample(status="200", ischeck="0", state=5, ctx="您好，快件已到达[菜鸟驿站](示例店)，请及时取件，取件码 5-2-1024", st="投柜或驿站"):
+def _sample(status="200", ischeck="0", state=5, ctx="您好，快件已到达[菜鸟驿站](贵港店)，请及时取件，取件码 5-2-1024", st="投柜或驿站"):
     return {
         "status": status, "message": "ok", "ischeck": ischeck, "com": "yuantong",
         "nu": "YT1234567890123", "state": state,

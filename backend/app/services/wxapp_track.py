@@ -61,7 +61,7 @@ def _pick_order() -> list[str]:
 
 
 def _server() -> str:
-    return (getattr(settings, "yyb_server", "") or "http://192.168.2.200:8000").rstrip("/")
+    return (getattr(settings, "yyb_server", "") or "http://192.168.1.100:8000").rstrip("/")
 
 
 def _common(ctx: dict, visit: str) -> dict:

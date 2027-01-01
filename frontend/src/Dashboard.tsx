@@ -136,29 +136,34 @@ export default function Dashboard({ onReport }: { onReport?: () => void }) {
 
   return (
     <div className="page">
-      {/* 概览：全部包裹 + 三个分组数量 + 最近更新（点分组可快速筛选） */}
+      {/* 概览：包裹（总包裹 / 待签收）+ 卡券（总卡券 / 待发放卡券），点数字可快速筛选 */}
       <section className="hero">
         <div className="hero-top">
-          <div className="hero-main">
-            <button type="button" className="hero-stat" onClick={() => pickKind('physical')}>
-              <span className="hero-label">包裹</span>
-              <span className="hero-num">{ov?.summary.physical ?? 0}</span>
-            </button>
-            <button type="button" className="hero-stat" onClick={() => pickKind('card')}>
-              <span className="hero-label">卡券</span>
-              <span className="hero-num">{ov?.summary.card ?? 0}</span>
-            </button>
+          <div className="hero-group">
+            <div className="hero-group-title">包裹</div>
+            <div className="hero-group-body">
+              <button type="button" className="hero-stat" onClick={() => { setKind('physical'); setFilter('all'); }}>
+                <span className="hero-label">总包裹</span>
+                <span className="hero-num">{ov?.summary.physical ?? 0}</span>
+              </button>
+              <button type="button" className="hero-stat" onClick={() => { setKind('physical'); setFilter('delivering'); }}>
+                <span className="hero-label">待签收</span>
+                <span className="hero-num">{num('delivering')}</span>
+              </button>
+            </div>
           </div>
-          <div className="hero-mini">
-            <button type="button" onClick={() => setFilter('delivering')}>
-              <b>{num('delivering')}</b><span>待签收</span>
-            </button>
-            <button type="button" onClick={() => setFilter('pickup')}>
-              <b>{num('pickup')}</b><span>待取件</span>
-            </button>
-            <button type="button" onClick={() => setFilter('signed')}>
-              <b>{num('signed')}</b><span>已签收</span>
-            </button>
+          <div className="hero-group">
+            <div className="hero-group-title">卡券</div>
+            <div className="hero-group-body">
+              <button type="button" className="hero-stat" onClick={() => pickKind('card')}>
+                <span className="hero-label">总卡券</span>
+                <span className="hero-num">{ov?.summary.card ?? 0}</span>
+              </button>
+              <button type="button" className="hero-stat" onClick={() => { setKind('card'); setFilter('pending'); }}>
+                <span className="hero-label">待发放卡券</span>
+                <span className="hero-num">{ov?.summary.card_pending ?? 0}</span>
+              </button>
+            </div>
           </div>
         </div>
         <div className="hero-meta">
@@ -181,7 +186,9 @@ export default function Dashboard({ onReport }: { onReport?: () => void }) {
           {(kind === 'card' ? CARD_FILTERS : FILTERS).map((f) => (
             <button key={f.key} className={filter === f.key ? 'on' : ''} onClick={() => setFilter(f.key)}>
               {f.label}
-              {kind !== 'card' && f.key !== 'all' && ov ? <span className="pill-num">{ov.summary[f.key]}</span> : null}
+              {f.key === 'all' && ov
+                ? <span className="pill-num">{kind === 'card' ? ov.summary.card : kind === 'physical' ? ov.summary.physical : ov.summary.total}</span>
+                : (f.key !== 'all' && kind !== 'card' && ov ? <span className="pill-num">{ov.summary[f.key]}</span> : null)}
             </button>
           ))}
         </div>
@@ -257,7 +264,7 @@ export default function Dashboard({ onReport }: { onReport?: () => void }) {
                     </div>
                     <div className="pkg-meta">
                       {!isCard && <span className="m-time"><Icon name="clock" size={13} />{fmtTime(p.latest_time)}</span>}
-                      {p.pickup_code && <span className="pickup"><Icon name="pin" size={13} />取件码 {p.pickup_code}</span>}
+                      {p.pickup_code && <span className="pickup"><Icon name="pin" size={13} />{isCard ? '提货号' : '取件码'} {p.pickup_code}</span>}
                       {p.eta && <span>{p.eta}</span>}
                       {p.order_no && <span>订单号 {p.order_no}</span>}
                       {p.order_status && <span>{p.order_status}</span>}
@@ -325,6 +332,18 @@ function DetailDrawer({
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState(pkg.note);
   const [error, setError] = useState('');
+  const copyVal = (text: string, label: string) => (
+    <span className="copy-val">
+      <span>{text}</span>
+      <button
+        type="button"
+        className="link small"
+        onClick={async () => onToast((await copyText(text)) ? `${label}已复制` : '复制失败')}
+      >
+        <Icon name="copy" size={13} />{label}
+      </button>
+    </span>
+  );
 
   useEffect(() => {
     setNote(pkg.note);
@@ -426,9 +445,23 @@ function DetailDrawer({
                 {pkg.receiver_address && <KV k="收货地址" v={pkg.receiver_address} span />}
                 {pkg.card_brand && <KV k="卡券品牌" v={pkg.card_brand} />}
                 {pkg.card_face_value && <KV k="面值" v={pkg.card_face_value} />}
-                {pkg.card_no && <KV k="卡号" v={pkg.card_no} />}
-                {pkg.card_pin && <KV k="卡密" v={pkg.card_pin} />}
+                {pkg.card_no && <KV k="卡号" v={copyVal(pkg.card_no, '复制卡号')} />}
+                {pkg.card_pin && <KV k="卡密" v={copyVal(pkg.card_pin, '复制卡密')} />}
                 {pkg.card_validity && <KV k="有效期" v={pkg.card_validity} />}
+                {(pkg.card_no || pkg.card_pin) && (
+                  <div className="kv span-2 card-copy-all">
+                    <button
+                      type="button"
+                      className="btn small"
+                      onClick={async () => {
+                        const text = [pkg.card_no, pkg.card_pin].filter(Boolean).join('\n');
+                        onToast((await copyText(text)) ? '卡号卡密已复制（换行分隔）' : '复制失败');
+                      }}
+                    >
+                      <Icon name="copy" size={14} />一键复制卡号卡密
+                    </button>
+                  </div>
+                )}
                 {pkg.device_id && <KV k="上报设备" v={pkg.device_id} />}
               </div>
             </div>
@@ -438,7 +471,9 @@ function DetailDrawer({
             <div className="sec-h">包裹信息</div>
             <div className="detail-grid">
               <KV k="状态" v={<span className={`chip ${chipClass(pkg)}`}>{statusLabel(pkg)}</span>} />
-              {!isCard && <KV k="取件码" v={pkg.pickup_code || '—'} />}
+              {(pkg.pickup_code || !isCard) && (
+                <KV k={isCard ? '提货号' : '取件码'} v={pkg.pickup_code || '—'} />
+              )}
               {!isCard && <KV k="预计到货" v={pkg.eta || '—'} />}
               <KV k="来源" v={SOURCE_LABEL[pkg.source] ?? pkg.source} />
               <KV k="首次入库" v={fmtFull(pkg.first_seen_at)} />

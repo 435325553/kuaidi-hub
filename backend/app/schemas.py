@@ -127,6 +127,7 @@ class ReportIn(BaseModel):
     receiver_phone: str = Field(default="", max_length=32)
     receiver_address: str = Field(default="", max_length=255)
     company_name: str = Field(default="", max_length=64)
+    pickup_code: str = Field(default="", max_length=32)  # 提货号/取件码（门店自提订单）
     note: str = Field(default="", max_length=255)
     phone_tail: str = Field(default="", max_length=8)
     device_id: str = Field(default="", max_length=64)

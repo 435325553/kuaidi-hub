@@ -13,6 +13,8 @@ os.environ["KUAIDI_JWT_SECRET"] = "unit-test-secret-" + "x" * 32
 os.environ["KUAIDI_SINGLE_USER"] = "0"
 # 测试不访问真实 YYB / 快递100：暴露到 wxapp_track 的 YYB 通道关闭
 os.environ["KUAIDI_YYB_REFS"] = ""
+# 单元测试不启动容器内的常驻定时查询循环
+os.environ["KUAIDI_AUTO_TRACK_ENABLED"] = "0"
 
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402

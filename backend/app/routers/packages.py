@@ -394,6 +394,7 @@ def report_package(body: ReportIn, user: User = Depends(get_current_user), db: S
         "source_app", "source_package", "source_account", "platform", "item_name", "order_no", "order_status",
         "order_source", "order_time", "cost", "delivery_method", "ship_time",
         "receiver_name", "receiver_phone", "receiver_address",
+        "pickup_code",
         "device_id", "report_time",
         "card_brand", "card_face_value", "card_no", "card_pin", "card_validity",
     ):

@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 """FastAPI 入口：/api/* 业务接口 + 可选托管前端构建产物（frontend/dist）。"""
+import asyncio
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -59,7 +60,20 @@ async def lifespan(_app: FastAPI):
             from .deps import get_local_user
 
             get_local_user(db)
-    yield
+    auto_task = None
+    if settings.auto_track_enabled:
+        from .services.auto_track import auto_track_loop
+
+        auto_task = asyncio.create_task(auto_track_loop())
+    try:
+        yield
+    finally:
+        if auto_task is not None:
+            auto_task.cancel()
+            try:
+                await auto_task
+            except asyncio.CancelledError:
+                pass
 
 
 app = FastAPI(title=settings.app_name, version="2.0.0", lifespan=lifespan)

@@ -53,6 +53,11 @@ class Settings:
     auth_password = os.environ.get("KUAIDI_AUTH_PASSWORD", "").strip()
     # 单密码登录后 token 有效期（天）
     auth_ttl_days = int(os.environ.get("KUAIDI_AUTH_TTL_DAYS", "30"))
+    # 容器内置定时查物流（默认每 3 小时一轮，串行低频；设 KUAIDI_AUTO_TRACK_ENABLED=0 关闭）
+    auto_track_enabled = os.environ.get("KUAIDI_AUTO_TRACK_ENABLED", "1") == "1"
+    auto_track_interval_hours = max(0.01, float(os.environ.get("KUAIDI_AUTO_TRACK_INTERVAL_HOURS", "3")))
+    auto_track_gap_sec = max(0.0, float(os.environ.get("KUAIDI_AUTO_TRACK_GAP_SEC", "8")))
+    auto_track_start_delay_sec = max(0.0, float(os.environ.get("KUAIDI_AUTO_TRACK_START_DELAY_SEC", "60")))
     login_max_failures = int(os.environ.get("KUAIDI_LOGIN_MAX_FAILURES", "10"))
     login_fail_window_sec = int(os.environ.get("KUAIDI_LOGIN_FAIL_WINDOW", "600"))
     # 网页修改密码后写入数据库的 bcrypt 哈希（启动时从 app_settings 载入），优先于环境变量里的初始密码
